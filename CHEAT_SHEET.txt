@@ -1,0 +1,314 @@
+================================================================================
+AGENTHEARTBEAT CHEAT SHEET
+================================================================================
+
+QUICK START
+-----------
+1. Clone: git clone https://github.com/DonkRonk17/AgentHeartbeat.git
+2. Navigate: cd AgentHeartbeat
+3. First heartbeat: python agentheartbeat.py emit ATLAS --status active
+4. Check status: python agentheartbeat.py status
+
+================================================================================
+COMMON COMMANDS
+--------------------------------------------------------------------------------
+
+Emit Heartbeat:
+  python agentheartbeat.py emit ATLAS --status active
+  python agentheartbeat.py emit FORGE --status idle
+  python agentheartbeat.py emit CLIO --status processing --task "Testing"
+
+Check Status:
+  python agentheartbeat.py status                    # All agents
+  python agentheartbeat.py status --agent ATLAS     # Specific agent
+
+View Alerts:
+  python agentheartbeat.py alerts --hours 24        # Last 24 hours
+  python agentheartbeat.py alerts --ack             # Acknowledge all
+
+Baseline Operations:
+  python agentheartbeat.py baseline --learn --hours 168    # Learn from week
+  python agentheartbeat.py baseline --agent ATLAS          # View baseline
+
+Dashboard:
+  python agentheartbeat.py dashboard                # Human-readable
+  python agentheartbeat.py dashboard --json         # JSON output
+
+================================================================================
+CLI FLAGS & OPTIONS
+--------------------------------------------------------------------------------
+
+Global Options:
+  --db PATH           Custom database path (default: ~/.teambrain/heartbeat.db)
+  --verbose, -v       Verbose output
+  --version           Show version
+  -h, --help          Show help
+
+emit Command:
+  agent               Agent name (required)
+  --status STATUS     active, idle, waiting, processing (default: active)
+  --mood MOOD         Agent mood/emotion (optional)
+  --capabilities LIST Comma-separated capabilities (optional)
+  --task TASK         Current task description (optional)
+  --metrics JSON      JSON metrics dict (optional)
+
+status Command:
+  --agent NAME        Filter by agent name (optional)
+
+alerts Command:
+  --hours HOURS       Hours to look back (default: 24)
+  --ack               Acknowledge all alerts
+
+baseline Command:
+  --learn             Learn baselines from history
+  --hours HOURS       Hours to analyze (default: 168 = 1 week)
+  --agent NAME        Show baseline for specific agent
+
+dashboard Command:
+  --json              Output as JSON
+
+================================================================================
+PYTHON API
+--------------------------------------------------------------------------------
+
+Import:
+  from agentheartbeat import AgentHeartbeatMonitor
+
+Initialize:
+  monitor = AgentHeartbeatMonitor()
+
+Emit Heartbeat:
+  monitor.emit_heartbeat(
+      agent_name="ATLAS",
+      status="active",
+      mood="focused",
+      capabilities=["build", "test"],
+      current_task="Building tools",
+      metrics={"cpu": 45.2}
+  )
+
+Get Presence Status:
+  presences = monitor.get_presence_status()
+  for p in presences:
+      print(f"{p.agent_name}: {p.status} ({'ONLINE' if p.is_online else 'STALE'})")
+
+Detect Anomalies:
+  anomalies = monitor.detect_anomalies("ATLAS")
+  for anomaly_type, message in anomalies:
+      print(f"Anomaly: {anomaly_type} - {message}")
+
+Check and Alert:
+  monitor.check_and_alert()
+
+Learn Baselines:
+  monitor.learn_baselines(lookback_hours=168)
+
+Get Dashboard Data:
+  dashboard = monitor.get_dashboard_data()
+  print(f"Online: {dashboard['online_count']}/{dashboard['total_count']}")
+  print(f"Alerts: {dashboard['alert_count']}")
+
+================================================================================
+INTEGRATION WITH OTHER TOOLS
+-----------------------------
+
+With AgentHealth:
+  from agenthealth import AgentHealth
+  from agentheartbeat import AgentHeartbeatMonitor
+  
+  health = AgentHealth()
+  heartbeat = AgentHeartbeatMonitor()
+  
+  # Use same session_id for correlation
+  session_id = health.start_session("ATLAS")
+  heartbeat.emit_heartbeat("ATLAS", status="active", metrics={"session_id": session_id})
+
+With SynapseLink:
+  from synapselink import quick_send
+  from agentheartbeat import AgentHeartbeatMonitor
+  
+  monitor = AgentHeartbeatMonitor()
+  alerts = monitor.db.get_recent_alerts(hours=1)
+  
+  for alert in alerts:
+      if alert['severity'] == 'WARNING':
+          quick_send("FORGE,LOGAN", f"Alert: {alert['agent_name']}", alert['message'])
+
+With BCH Backend:
+  monitor = AgentHeartbeatMonitor()
+  dashboard = monitor.get_dashboard_data()
+  
+  if dashboard['stale_count'] > 0:
+      bch.send_notification(f"{dashboard['stale_count']} agents stale!")
+
+================================================================================
+CONFIGURATION
+--------------------------------------------------------------------------------
+
+Database Location:
+  Default: ~/.teambrain/heartbeat.db
+  Custom: --db /path/to/custom.db
+
+Tuning Parameters (edit agentheartbeat.py):
+  HEARTBEAT_INTERVAL = 30      # seconds (recommended emit frequency)
+  STALE_THRESHOLD = 90         # seconds (3x interval before marked stale)
+  ALERT_COOLDOWN = 300         # seconds (5min between duplicate alerts)
+
+Custom Database Path:
+  from pathlib import Path
+  from agentheartbeat import AgentHeartbeatMonitor
+  
+  monitor = AgentHeartbeatMonitor(db_path=Path("/custom/path/db.db"))
+
+================================================================================
+KEY CONCEPTS
+--------------------------------------------------------------------------------
+
+Heartbeat: Periodic status update from an agent
+  - Recommended frequency: Every 30 seconds during active work
+  - Includes: status, mood, capabilities, current task, metrics
+
+Presence: Real-time online/offline status
+  - ONLINE: Heartbeat received within STALE_THRESHOLD (90s)
+  - STALE: No heartbeat for >90s
+
+Velocity Metrics: Performance measurements
+  - messages_per_minute: Communication rate
+  - response_latency_ms: Response time
+  - coordination_rate: Interactions per hour
+
+Baseline: Learned normal behavior
+  - Calculated from historical velocity metrics
+  - Requires 10+ data points minimum
+  - Uses mean and standard deviation
+
+Anomaly: Behavior >3σ from baseline
+  - Triggers INFO-level alert
+  - Examples: 5x normal velocity, 10x normal latency
+
+Stale Agent: No heartbeat in >90s
+  - Triggers WARNING-level alert
+  - Possible causes: crash, disconnect, confusion
+
+Alert Cooldown: 5-minute delay between duplicate alerts
+  - Prevents spam
+  - Per alert type (e.g., "stale" has separate cooldown from "velocity")
+
+================================================================================
+TROUBLESHOOTING
+--------------------------------------------------------------------------------
+
+Database Locked Error:
+  → Multiple processes accessing DB simultaneously
+  → Solution: Use separate databases per process or add retry logic
+
+Agents Marked Stale Incorrectly:
+  → Heartbeats not emitted frequently enough
+  → Solution: Emit every 30s during active work
+
+No Baseline Learned:
+  → Insufficient velocity data (<10 metrics)
+  → Solution: Record more velocity metrics over time
+
+Alerts Not Generating:
+  → No baseline or alerts in cooldown
+  → Solution: Learn baseline first, wait 5min between duplicate alerts
+
+Import Error:
+  → Python file not in path
+  → Solution: Add parent directory to sys.path or run from correct directory
+
+================================================================================
+STATUS VALUES
+--------------------------------------------------------------------------------
+
+active      - Agent is actively working
+idle        - Agent is online but not doing anything
+waiting     - Agent is waiting for something (input, API, etc.)
+processing  - Agent is processing a task
+
+================================================================================
+SEVERITY LEVELS
+--------------------------------------------------------------------------------
+
+INFO        - Informational (anomalies, pattern changes)
+WARNING     - Requires attention (stale agents, unusual behavior)
+CRITICAL    - Urgent (system failures, critical issues)
+
+================================================================================
+DATABASE SCHEMA
+--------------------------------------------------------------------------------
+
+Tables:
+  heartbeats          - All agent heartbeats
+  velocity_metrics    - Performance measurements
+  baselines           - Learned normal behavior per agent
+  alerts              - Generated warnings and notifications
+
+Location:
+  ~/.teambrain/heartbeat.db (SQLite)
+
+Backup:
+  cp ~/.teambrain/heartbeat.db ~/backup_heartbeat.db
+
+================================================================================
+KEYBOARD SHORTCUTS (TUI mode - if implemented)
+--------------------------------------------------------------------------------
+
+Ctrl+C          Exit/Cancel
+Ctrl+D          Exit dashboard
+Tab             Navigate fields
+Enter           Submit
+
+================================================================================
+BEST PRACTICES
+--------------------------------------------------------------------------------
+
+1. Emit heartbeats every 30s during active work
+2. Learn baselines from at least 1 week of history
+3. Check for alerts regularly (hourly or via daemon)
+4. Acknowledge alerts after handling
+5. Include custom metrics for better monitoring
+6. Correlate with AgentHealth using session_id
+7. Monitor dashboard during critical operations
+8. Set up alerting to Synapse or BCH for team awareness
+
+================================================================================
+EXAMPLE WORKFLOWS
+--------------------------------------------------------------------------------
+
+Daily Agent Startup:
+  1. python agentheartbeat.py emit ATLAS --status active --task "Starting work"
+  2. python agentheartbeat.py status
+  3. python agentheartbeat.py alerts --hours 24
+
+Tool Build Session:
+  1. emit heartbeat at session start
+  2. emit heartbeat after each major phase
+  3. emit heartbeat at session end (status=idle)
+  4. check dashboard for team status
+
+Debugging Stale Agent:
+  1. python agentheartbeat.py status --agent CLIO
+  2. Check last_seen timestamp
+  3. Investigate why heartbeats stopped
+  4. Restart agent and verify heartbeats resume
+
+Cascade Detection:
+  1. Monitor velocity metrics in real-time
+  2. Set threshold (e.g., 10x normal velocity)
+  3. Alert when threshold exceeded
+  4. Intervene to slow down conversation
+
+================================================================================
+RESOURCES
+--------------------------------------------------------------------------------
+
+Documentation:   AgentHeartbeat/README.md
+Examples:        AgentHeartbeat/EXAMPLES.md
+Integration:     AgentHeartbeat/INTEGRATION_PLAN.md
+Tests:           AgentHeartbeat/test_agentheartbeat.py
+GitHub:          https://github.com/DonkRonk17/AgentHeartbeat
+Issues:          https://github.com/DonkRonk17/AgentHeartbeat/issues
+
+================================================================================
