@@ -98,7 +98,9 @@ class HeartbeatDatabase:
         """Initialize database connection."""
         self.db_path = db_path
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(db_path))
+        # check_same_thread=False: Required for VitalHeart daemon cascade where
+        # AgentHeartbeatMonitor is created in main thread but used from daemon threads
+        self.conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._init_schema()
     
     def _init_schema(self):
